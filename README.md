@@ -1,64 +1,357 @@
-# Aptamer–ligand MD Pipeline
+# AptamerMD
 
-该项目为针对适配体与小分子化合物在vina中dock后结果的md全流程
+**An automated molecular dynamics pipeline for aptamer–small molecule interaction studies.**
 
-输入仅需三个文件：
+AptamerMD is an automated molecular dynamics (MD) workflow designed to investigate interactions between nucleic acid aptamers and small-molecule ligands.
 
-1. 适配体三维结构 `aptamer.pdb`
-2. 配体 Vina pose `ligand.pdbqt`
-3. 配体化学结构 `ligand.sdf`
+The pipeline integrates ligand preparation, force-field parameterization, complex construction, solvation, energy minimization, equilibration, production MD simulation, and trajectory analysis into a unified workflow.
 
-不需要用户额外提供小分子 PDB。配体 PDB/MOL2 等均为流程内部中间文件。
+> **Project status:** Early development / experimental release.  
+> The current workflow has been tested on a 36-nucleotide DNA aptamer–azithromycin system with a 100 ps production simulation. Broader validation across different aptamers and ligands is ongoing.
 
-## 环境
+## Features
 
-建议在你已配置好的 WSL2 conda 环境 `(md)` 中运行，需有 AmberTools（`antechamber`、`parmchk2`、`tleap`）、OpenMM CUDA、RDKit、MDTraj、NumPy、Pandas。不要重复安装已有环境。
+- Accepts an aptamer structure in PDB format.
+- Accepts ligand structures in PDBQT and SDF formats.
+- Performs ligand atom mapping and topology preparation.
+- Generates ligand parameters using GAFF2 and AM1-BCC charges.
+- Builds and solvates aptamer–ligand complexes.
+- Performs energy minimization and NVT/NPT equilibration.
+- Runs molecular dynamics simulations using OpenMM.
+- Analyzes RMSD, RMSF, ligand–aptamer distances, and contact pairs.
+- Generates summary tables and trajectory analysis files.
 
-## 当前阿奇霉素测试案例
+## Workflow
 
-从项目根目录运行：
+```text
+Aptamer PDB + Ligand PDBQT + Ligand SDF
+                  |
+                  v
+        Input structure validation
+                  |
+                  v
+          Ligand preparation
+       (GAFF2 / AM1-BCC)
+                  |
+                  v
+       Complex construction
+                  |
+                  v
+          Solvation and ions
+                  |
+                  v
+         Energy minimization
+                  |
+                  v
+          NVT equilibration
+                  |
+                  v
+          NPT equilibration
+                  |
+                  v
+         Production MD (OpenMM)
+                  |
+                  v
+         Trajectory analysis
+                  |
+                  v
+          Results and reports
+```
+
+## Requirements
+
+- Linux or Windows with WSL2 (Ubuntu recommended)
+- Miniconda or Anaconda
+- Python 3.10 or later
+- AmberTools
+- OpenMM
+- MDTraj
+- RDKit
+- NumPy, SciPy, and pandas
+
+An NVIDIA GPU is recommended for faster simulations, but a CPU platform can also be used.
+
+## Installation
+
+### 1. Install Miniconda
+
+If Conda is not already installed, install Miniconda first.
+
+For Linux / WSL2:
+
+```bash
+wget https://repo.anaconda.com/miniconda/Miniconda3-latest-Linux-x86_64.sh
+bash Miniconda3-latest-Linux-x86_64.sh
+```
+
+Restart the terminal or reload the shell configuration:
+
+```bash
+source ~/.bashrc
+```
+
+Check the installation:
+
+```bash
+conda --version
+```
+
+### 2. Create the Conda environment
+
+Create a dedicated environment named `aptamermd`:
+
+```bash
+conda create -n aptamermd python=3.11 -y
+conda activate aptamermd
+```
+
+### 3. Install AmberTools and scientific dependencies
+
+Install the main dependencies from conda-forge:
+
+```bash
+conda install -c conda-forge -y \
+    ambertools \
+    openmm \
+    parmed \
+    pdbfixer \
+    biopython \
+    mdtraj \
+    openbabel \
+```
+
+These packages provide the main tools used in the workflow:
+
+| Package | Purpose |
+|---|---|
+| AmberTools | Molecular mechanics preparation and ligand parameterization |
+| OpenMM | Molecular dynamics simulation |
+| MDTraj | Trajectory processing and analysis |
+| RDKit | Molecular structure processing |
+| NumPy / SciPy | Numerical calculations |
+| pandas | Data processing |
+| Matplotlib | Plotting and visualization |
+
+### 4. Verify the installation
+
+Check that the main packages can be imported:
+
+```bash
+python -c "import openmm, mdtraj, rdkit, numpy, scipy, pandas; print('Python dependencies OK')"
+```
+
+Check AmberTools:
+
+```bash
+tleap -h
+antechamber -h
+```
+
+Check OpenMM:
+
+```bash
+python -c "import openmm; print(openmm.__version__)"
+```
+
+Check available OpenMM platforms:
+
+```bash
+python - <<'PY'
+import openmm
+
+for i in range(openmm.Platform.getNumPlatforms()):
+    platform = openmm.Platform.getPlatform(i)
+    print(platform.getName())
+PY
+```
+
+If CUDA is available, `CUDA` should appear in the platform list.
+
+### 5. GPU configuration (optional)
+
+For NVIDIA GPU acceleration:
+
+1. Install a compatible NVIDIA GPU driver on the host system.
+2. Make sure GPU access is available inside WSL2 if using Windows.
+3. Verify GPU availability:
+
+```bash
+nvidia-smi
+```
+
+4. Check whether OpenMM detects CUDA:
+
+```bash
+python - <<'PY'
+import openmm
+
+try:
+    platform = openmm.Platform.getPlatformByName("CUDA")
+    print("CUDA platform available:", platform.getName())
+except Exception as e:
+    print("CUDA platform unavailable:", e)
+PY
+```
+
+OpenMM uses the CUDA runtime available to the environment and system. A compatible NVIDIA driver is required. If CUDA is unavailable, the workflow may use the CPU platform if supported by the configuration.
+
+### 6. Clone the repository
+
+```bash
+git clone https://github.com/YOUR_USERNAME/AptamerMD.git
+cd AptamerMD
+```
+
+Replace `YOUR_USERNAME` with your GitHub username.
+
+## Input Files
+
+AptamerMD currently requires three input files:
+
+| Input | Format | Description |
+|---|---|---|
+| Aptamer structure | PDB | Three-dimensional aptamer structure |
+| Ligand structure | PDBQT | Docking-derived ligand pose |
+| Ligand structure | SDF | Ligand chemical structure and stereochemical information |
+
+Example:
+
+```text
+input/
+├── aptamer.pdb
+├── ligand.pdbqt
+└── ligand.sdf
+```
+
+The PDBQT file provides the ligand pose, while the SDF file provides chemical structure information for ligand preparation.
+
+The correspondence between ligand atoms in the two files must be validated before parameterization. Ambiguous atom mappings should be treated as errors rather than silently accepted.
+
+## Usage
+
+Activate the environment:
+
+```bash
+conda activate aptamermd
+```
+
+Run the pipeline:
 
 ```bash
 python run_pipeline.py \
-  --aptamer /path/to/36-1-4.pdb \
-  --ligand-pdbqt /path/to/azithromycin_1_out_ligand_1.pdbqt \
-  --ligand-sdf /path/to/azithromycin_pubchem_2d.sdf \
-  --polymer DNA \
-  --charge 2 \
-  --charge-sites 12,13 \
-  --md-ns 5
+    --aptamer input/aptamer.pdb \
+    --ligand-pdbqt input/ligand.pdbqt \
+    --ligand-sdf input/ligand.sdf \
+    --polymer DNA \
+    --charge 2 \
+    --charge-sites 12,13 \
+    --md-ns 0.1
 ```
 
-`--charge-sites` 使用 SDF 去氢后、从 0 开始的原子索引。本案例的两个叔胺氮位点为 12 和 13，采用 +2 工作模型。其他配体不能照搬该设置，必须根据 pH/pKa 重新指定电荷和质子化位点。
+The example above uses a 0.1 ns production simulation for a quick test.
 
-RNA 可指定 `--polymer RNA`，使用 Amber `leaprc.RNA.OL3`。RNA 残基命名仍需符合 Amber/LEaP 识别要求；混合 DNA/RNA 链、修饰核苷酸和非标准末端目前不保证自动支持。
+**Important:** The `--charge 2 --charge-sites 12,13` settings are specific to the azithromycin protonation model used in the example. They should not be copied blindly to other ligands. Protonation states and charge assignments must be determined for each ligand.
 
-## 运行阶段
+For other supported options, run:
 
-1. 从 PDBQT 坐标重建重原子邻接图，与 SDF 分子图做同构匹配。
-2. 根据显式指定的位点进行质子化。
-3. Antechamber GAFF2 / AM1-BCC，parmchk2。
-4. tleap 构建复合物、TIP3P 溶剂化和 Na+/Cl- 中和。
-5. 三阶段能量最小化。
-6. NVT 升温 100 ps。
-7. NPT 平衡 500 ps。
-8. 默认正式 MD 5 ns。
-9. RMSD、RMSF、配体–适配体接触及模拟日志汇总。
+```bash
+python run_pipeline.py --help
+```
 
-## 原子映射的重要限制
+## Simulation Protocol
 
-PDBQT 不含完整键级。脚本依据 PDBQT 重原子坐标和共价半径阈值推断键，再与 SDF 的分子图匹配；只有在唯一匹配或差异仅为图对称等价原子时才继续。若几何构象、金属配位、共价配体、异常键长或复杂对称性导致映射不确定，必须停止并人工提供 atom-map，不能盲目赋坐标。当前阿奇霉素样例实测：52 个重原子、推断 54 条键、SDF 54 条键、2 个拓扑映射；差异仅为等价的 C7A/C8A 标签互换。
+The current workflow uses the following general settings:
 
-## 结果位置
+| Component | Method / Parameter |
+|---|---|
+| DNA force field | Amber OL15 |
+| Ligand force field | GAFF2 |
+| Ligand charges | AM1-BCC |
+| Water model | TIP3P |
+| Temperature | 300 K |
+| Pressure | 1 atm |
+| Integration time step | 2 fs |
+| NVT equilibration | 100 ps |
+| NPT equilibration | 500 ps |
+| Production simulation | User-defined |
+| Long-range electrostatics | PME |
 
-- `complex/`：参数化结构、拓扑和最终结构
-- `simulation/md.dcd`：正式 MD 轨迹
-- `logs/`：每阶段日志和模拟数据
-- `analysis/md_summary.txt`：综合摘要
-- `analysis/md_frame_metrics.csv`：逐帧指标
-- `analysis/dna_rmsf.csv`：逐残基 RMSF
+The protocol may require adjustment depending on the aptamer, ligand, protonation state, and system composition.
 
-## 科学解释边界
+## Output
 
-默认设置是计算筛查/初步构象稳定性评估，不等同于结合自由能或实验亲和力。建议对质子化状态、初始 pose 和独立重复轨迹做敏感性分析。当前水相只使用 TIP3P 和中和离子，并未显式加入 20 mM Tris-HCl 缓冲组分。
-MD 默认 dt=2 fs、轨迹每 5000 步写一帧，因此 5 ns 应有 500 帧，帧时间按 10–5000 ps 计算，不依赖 DCD 元数据时间字段。
+The pipeline generates simulation and analysis outputs, including:
+
+- Prepared molecular structures
+- Force-field and system files
+- Energy minimization and equilibration outputs
+- Production MD trajectory
+- Final simulation state
+- RMSD and RMSF results
+- Ligand–aptamer contact analysis
+- Simulation summary report
+
+The exact output directory structure depends on the current pipeline configuration.
+
+## Analysis
+
+The current analysis workflow includes:
+
+- **RMSD:** Structural deviation during simulation.
+- **RMSF:** Residue-level or atom-level structural fluctuations.
+- **Ligand RMSD:** Ligand positional stability after aptamer alignment.
+- **Contact analysis:** Number of ligand–aptamer atom pairs within a specified distance.
+- **Distance analysis:** Minimum ligand–aptamer distance.
+- **Simulation statistics:** Temperature, potential energy, total energy, density, and volume.
+
+These metrics describe structural behavior during the simulated trajectory. They do not independently establish binding affinity or prove experimental binding.
+
+## Example Test
+
+A preliminary 100 ps simulation was performed for a 36-nt DNA aptamer–azithromycin system.
+
+| Metric | Result |
+|---|---:|
+| Production simulation time | 0.1 ns |
+| Number of trajectory frames | 10 |
+| System atom count | 32,626 |
+| Mean temperature | 300.31 K |
+| Mean density | 1.0173 g/cm³ |
+| Mean DNA RMSD | 0.1827 nm |
+| Mean ligand RMSD after DNA alignment | 0.1387 nm |
+| Mean ligand–DNA contact pairs (within 0.4 nm) | 24.7 |
+
+This is a preliminary workflow test, not evidence of stable binding or a quantitative estimate of binding affinity. Longer simulations, replicate trajectories, appropriate controls, and experimental validation are needed for biological interpretation.
+
+## Limitations
+
+- Atom mapping between PDBQT and SDF files requires careful validation.
+- Ligand protonation states may affect simulation results.
+- Force-field compatibility should be checked for each new system.
+- Simulation duration and sampling may be insufficient for slow conformational changes.
+- The current workflow has not been comprehensively validated for all DNA/RNA aptamers and ligand classes.
+- Solvent and ion compositions are simplified representations of experimental environments.
+
+## Roadmap
+
+- [ ] Improve input validation and error reporting.
+- [ ] Expand support for different aptamer and ligand systems.
+- [ ] Improve periodic boundary condition handling in trajectory analysis.
+- [ ] Add hydrogen-bond occupancy analysis.
+- [ ] Support replicate simulations.
+- [ ] Improve automated report generation.
+- [ ] Add example datasets and reproducible benchmark cases.
+
+## Citation
+
+If you use AptamerMD in academic work, please cite this repository.
+
+A formal citation will be added when a manuscript or software publication is available.
+
+## License
+
+The license will be specified in the repository.
+
+## Acknowledgements
+
+AptamerMD builds upon open-source molecular simulation and cheminformatics tools, including AmberTools, OpenMM, MDTraj, and RDKit.
