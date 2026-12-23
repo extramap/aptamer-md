@@ -118,6 +118,9 @@ conda install -c conda-forge -y \
     biopython \
     mdtraj \
     openbabel \
+    rdkit \
+    numpy \
+    pandas
 ```
 
 These packages provide the main tools used in the workflow:
